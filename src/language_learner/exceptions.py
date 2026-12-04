@@ -31,6 +31,12 @@ class DialogTurnError(LLMError):
     pass
 
 
+class DialogTopicError(LLMError):
+    """Raised when a dialog topic cannot be produced or parsed."""
+
+    pass
+
+
 class ExerciseGenerationError(LanguageLearnerError):
     """Raised when exercise generation fails."""
 
