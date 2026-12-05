@@ -32,6 +32,13 @@ def test_session_defaults():
     assert session.start_time is not None
 
 
+def test_dialog_status_terminal_states():
+    assert not DialogStatus.IN_PROGRESS.is_terminal
+    assert DialogStatus.COMPLETED.is_terminal
+    assert DialogStatus.COMPLETED_LLM_ERROR.is_terminal
+    assert DialogStatus.COMPLETED_REVIEW_ERROR.is_terminal
+
+
 def test_dialog_turn_defaults():
     turn = DialogTurn(role=DialogRole.SYSTEM, text="Salut !")
 

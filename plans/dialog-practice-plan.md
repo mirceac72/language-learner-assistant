@@ -26,7 +26,7 @@ persistence of completed dialogs, external prompt files.
 | `src/language_learner/dialogs/dialog_prompts.py` | `LEARNER_LEVEL`, prompt marker constants, four French prompt builders (load and render the templates), `build_wrap_up` |
 | `src/language_learner/dialogs/prompts/*.txt` | the four LLM prompt templates (`turn_creator.txt`, `turn_reviewer.txt`, `topic_creator.txt`, `topic_reviewer.txt`) with `{placeholder}` markers |
 | `src/language_learner/dialogs/agents/__init__.py` | package marker |
-| `src/language_learner/dialogs/agents/dialog_turn_creator.py` | `DialogTurnContext` (with `carried_corrections`), `CorrectionOutput`, `DialogTurnOutput`, `DialogTurnCreatorAgent`, parse-step filtering |
+| `src/language_learner/dialogs/agents/dialog_turn_creator.py` | `DialogTurnContext`, `CorrectionOutput`, `DialogTurnOutput`, `DialogTurnCreatorAgent`, parse-step filtering |
 | `src/language_learner/dialogs/agents/dialog_turn_reviewer.py` | hard-failure short-circuit (empty or overlong reply), `DialogTurnReviewerAgent` |
 | `src/language_learner/dialogs/agents/dialog_topic_creator.py` | `DialogTopicOutput`, `DialogTopicCreatorAgent` |
 | `src/language_learner/dialogs/agents/dialog_topic_reviewer.py` | `DialogTopicReviewerAgent` |
@@ -46,7 +46,7 @@ persistence of completed dialogs, external prompt files.
 
 | File | Change |
 |------|--------|
-| `src/language_learner/config.py` | `dialog_practice_enabled`, `dialog_words_per_dialog`, `dialog_max_learner_turns`, `dialog_max_turn_attempts` |
+| `src/language_learner/config.py` | `dialog_practice_enabled`, `dialog_words_per_dialog`, `dialog_max_learner_turns`, `dialog_max_review_attempts` |
 | `src/language_learner/exceptions.py` | `DialogTurnError(LLMError)` |
 | `src/language_learner/core/mock_llm.py` | recognise the four dialog prompt markers, return valid JSON; reviewer verdict overridable through `responses` |
 | `src/language_learner/core/application.py` | build turn and topic loops; `create_dialog_topic`, `start_dialog_session` |
@@ -77,8 +77,8 @@ green, then one commit with a single-line Conventional Commits message.
    marker constants that both the builders and `MockLLMClient` import, so they cannot drift.
    The four prompts are written in French (structured-output field names stay English); this
    reduces the English content in the prompt and the risk of English leaking into learner-facing
-   text. The creator prompt states that target words are returned exactly as listed; the closing
-   prompt carries the discarded reply's correction. Extend `mock_llm.py` to answer all four
+   text. The creator prompt states that target words are returned exactly as listed. Extend
+   `mock_llm.py` to answer all four
    prompts with valid JSON. `tests/test_dialog_prompts.py`.
    Commit: `feat: add dialog prompt builders and mock LLM responses for dialog practice`
 
@@ -95,11 +95,10 @@ green, then one commit with a single-line Conventional Commits message.
    Commit: `feat: add fictional dialog topic creator and reviewer agents`
 
 6. **Player and application.** `dialogs/dialog_player.py`, `application.py` changes,
-   `tests/test_dialog_player.py` including the full mock dialog (AC1). The last learner
-   turn runs with `is_closing=True` directly; when the words run out earlier, the reply
-   text is discarded, its corrections are carried into a closing loop run, and the closing
-   turn is skipped when that loop fails. `start_dialog_session(vocabulary_words,
-   practised_words)` selects the unpractised target words.
+   `tests/test_dialog_player.py` including the full mock dialog (AC1). After an approved
+   reply the dialog ends right after it when all target words were used or the learner
+   turn limit is reached, going straight to the wrap-up (FR10). `start_dialog_session(
+   vocabulary_words, practised_words)` selects the unpractised target words.
    Commit: `feat: add dialog player and wire dialog sessions into the application`
 
 7. **UI.** `ui/dialog_display.py`, `app.py` wiring, `tests/test_dialog_display.py`. Manual

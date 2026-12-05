@@ -16,6 +16,13 @@ class DialogStatus(Enum):
 
     IN_PROGRESS = "in_progress"
     COMPLETED = "completed"
+    COMPLETED_LLM_ERROR = "completed_llm_error"
+    COMPLETED_REVIEW_ERROR = "completed_review_error"
+
+    @property
+    def is_terminal(self) -> bool:
+        """True when the dialog can no longer accept learner turns"""
+        return self is not DialogStatus.IN_PROGRESS
 
 
 @dataclass

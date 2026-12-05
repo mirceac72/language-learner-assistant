@@ -39,24 +39,23 @@ These are fixed and are not re-opened here:
 - [ ] **FR1 Dialog creation**: From the extracted vocabulary, build a dialog session with N target words (N from config, default 4) and a **dialog topic**: a fictional everyday situation, 2 to 4 French sentences at A2-B1, invented by the model from the target words alone so that each of them can be used naturally in conversation. One topic per dialog. No text from the page is used, stored or sent to the LLM; only the extracted words are.
 - [ ] **FR2 Opening turn**: The system opens the dialog in French with a short message that introduces the dialog topic and asks a question inviting one target word.
 - [ ] **FR3 Learner turn**: The learner types free text. The message is stored as a learner turn.
-- [ ] **FR4 System turn**: For each learner message the system produces one reply in French (2 to 4 short sentences, ending in a question unless the dialog is closing) that moves the conversation toward the remaining target words.
+- [ ] **FR4 System turn**: For each learner message the system produces one reply in French (2 to 4 short sentences, ending in a question) that moves the conversation toward the remaining target words.
 - [ ] **FR5 Error detection and correction**: Errors in the learner message (wrong word, gender, agreement, conjugation, word order, spelling that changes meaning) are detected. At most one is corrected explicitly, as `original`, `corrected`, and a French explanation of at most 20 words. Other errors are recast in the reply.
 - [ ] **FR6 No false corrections**: A correct learner message produces no correction. A correction's `original` must occur in the learner message.
 - [ ] **FR7 Target word tracking**: Target words the learner used (any inflected form) are recorded on the learner turn and removed from the remaining set. A word counts as used when it appears in the learner's message in an appropriate form, including when that use was corrected and when the learner echoed a word the system offered. Target words are the forms produced by vocabulary extraction, used exactly as extracted (no lemmatisation); the creator reports each used target exactly as listed and decides whether the learner's form counts as a use of it. If the page yields two forms of the same word, they are two independent targets; one use may count for both, one or neither.
 - [ ] **FR8 Steering**: The system reply uses or invites a remaining target word on every turn while any remain.
 - [ ] **FR9 Off-topic handling**: English, one-word or off-topic learner messages get a brief French reply and a question that brings back a remaining target word. No correction is issued for a message written in English.
-- [ ] **FR10 End condition**: The dialog ends after `DIALOG_MAX_LEARNER_TURNS` learner turns, when no target words remain, or when the reviewer does not approve a system turn within `DIALOG_MAX_TURN_ATTEMPTS`. The turn-count ending is known in advance: the last learner turn runs the loop with `is_closing=True`, so its reply closes the conversation without a question. When the words run out on an earlier turn, the reply's text is discarded, its corrections and `target_words_used` are kept, and the loop runs once more with `is_closing=True` to produce a closing turn that shows the correction and says goodbye in one bubble; when that closing loop is not approved or its LLM call fails, the closing message is skipped and the wrap-up is shown. When no candidate is approved on a reply turn, there is no final system turn and the wrap-up follows the last recorded turn directly. Every ending marks the session `COMPLETED` and shows the wrap-up.
+- [ ] **FR10 End condition**: The dialog ends when all target words were used, after `DIALOG_MAX_LEARNER_TURNS` learner turns, when a reply is not approved within `DIALOG_MAX_REVIEW_ATTEMPTS`, or when an LLM call still fails after `DIALOG_LLM_MAX_RETRIES` retries. The first two endings mark the session `COMPLETED`, a review exhaustion marks it `COMPLETED_REVIEW_ERROR`, and a permanent LLM failure marks it `COMPLETED_LLM_ERROR`. All four are terminal states: after any of them the wrap-up is shown directly; no closing turn is generated.
 - [ ] **FR11 Wrap-up**: After the final turn a French wrap-up lists the target words used, the target words not used, and every correction made.
-- [ ] **FR12 Review before display**: Every system turn (opening, replies, closing) passes through the creator/reviewer workflow. When the reviewer rejects a candidate, the creator analyses the reviewer feedback and produces an improved candidate, which is reviewed again. The number of attempts per turn is limited by `DIALOG_MAX_TURN_ATTEMPTS`. When the limit is reached without approval, the dialog ends: the session is marked `COMPLETED` and the wrap-up is shown, and no candidate is displayed. A candidate is accepted only when the verdict is approved and the score is at least the loop's approval threshold (default 70, configurable per content type); the loop enforces this itself, so a mislabelled verdict cannot show a low-scored candidate. The dialog topic goes through the same loop with the same limit; when it is not approved, the topic is "" and the opening turn is still reviewed. The loop is one generic component shared by turns and topics (decision 10).
+- [ ] **FR12 Review before display**: Every system turn (opening and replies) passes through the creator/reviewer workflow. When the reviewer rejects a candidate, the creator analyses the reviewer feedback and produces an improved candidate, which is reviewed again. The number of attempts per turn is limited by `DIALOG_MAX_REVIEW_ATTEMPTS`. When the limit is reached without approval, the dialog ends: the session is marked `COMPLETED_REVIEW_ERROR` and the wrap-up is shown, and no candidate is displayed. A candidate is accepted only when the verdict is approved and the score is at least the loop's approval threshold (default 70, configurable per content type); the loop enforces this itself, so a mislabelled verdict cannot show a low-scored candidate. The dialog topic goes through the same loop with the same limit; when it is not approved, the topic is "" and the opening turn is still reviewed. The loop is one generic component shared by turns and topics (decision 10).
 - [ ] **FR13 Level**: All system text, including the dialog topic, is A2-B1: short sentences, high-frequency vocabulary, present, passé composé and futur proche as default tenses. Target words are exempt.
 - [ ] **FR14 Practice selection**: After vocabulary extraction the learner chooses between Exercises and Dialog practice. A new dialog can be started after one ends, using the next target words. A target word counts as practised only after the learner used it in a dialog (recorded in `target_words_used` on the learner turn); words not used stay available for the next dialog, including all words of a dialog that ends on the opening turn and words not used when a dialog ends early.
-- [ ] **FR15 Progress record**: Each completed dialog is kept in the Streamlit session with its words used, words not used and corrections, for the Review phase. A dialog that ends before its opening turn is approved is not kept. When a dialog is marked `COMPLETED`, its `words_used` are added to `dialog_words_practised` in `st.session_state`; a dialog abandoned through "new dialog" is discarded and credits no words.
+- [ ] **FR15 Progress record**: Each completed dialog is kept in the Streamlit session with its words used, words not used and corrections, for the Review phase. A dialog that ends before its opening turn is approved is not kept. When a dialog reaches any terminal status (`COMPLETED`, `COMPLETED_LLM_ERROR`, `COMPLETED_REVIEW_ERROR`), its `words_used` are added to `dialog_words_practised` in `st.session_state`; a dialog abandoned through "new dialog" is discarded and credits no words.
 - [ ] **FR16 Switch**: Dialog practice can be disabled through configuration without touching exercise generation.
 
 ### Non-Functional Requirements
 - [ ] **Latency**: A system turn (creator + reviewer, no retry) is shown within 10 s at p50 on `mistral-small` with the default rate limit. A spinner is shown in the chat while waiting.
-- [ ] **Cost**: A system turn makes 2 LLM calls (creator, reviewer) per attempt. The turn loop runs at most `DIALOG_MAX_LEARNER_TURNS` + 1 times per dialog (opening, one run per learner turn, and one extra closing run when the words run out before the turn limit; the turn-count ending reuses the last learner turn as the closing turn), so a full dialog makes at most 2 × `DIALOG_MAX_TURN_ATTEMPTS` × (`DIALOG_MAX_LEARNER_TURNS` + 1) calls, 28 with the defaults, plus at most 2 × `DIALOG_MAX_TURN_ATTEMPTS` calls per dialog for the topic, 32 in total with the defaults.
-- [ ] **Reliability**: An LLM failure on a turn is reported in the chat in French with an invitation to retry the same message. The dialog state is not corrupted.
+- [ ] **Reliability**: An LLM call that fails is retried up to `DIALOG_LLM_MAX_RETRIES` times (default 2). If it still fails, the dialog stops: the session is marked `COMPLETED_LLM_ERROR` and the wrap-up is shown.
 - [ ] **Testability**: The whole dialog runs offline with `MockLLMClient`. Prompts are built by pure functions that can be unit-tested.
 - [ ] **Security**: Learner text is passed to the LLM only inside the prompt. No learner text is logged at INFO level.
 - [ ] **Copyright**: Dialog practice never sends page text to the LLM and never stores it. The only input taken from the page is the extracted vocabulary list. The topic and every dialog turn are invented by the model, so nothing from the page can be reproduced.
@@ -144,50 +143,36 @@ graph TD
 ```mermaid
 flowchart TD
     A[Learner message] --> B[Append learner turn]
-    B --> C{last allowed learner turn?}
-    C -->|yes| D[is_closing = True]
-    C -->|no| E[is_closing = False]
-    D --> F[Run the turn loop: creator proposes a candidate,<br/>parse step filters words and corrections]
-    E --> F
-    F --> G[Reviewer: hard-failure short-circuit,<br/>then LLM review]
+    B --> F[Run the turn loop: creator proposes a candidate,<br/>parse step filters words and corrections]
+    F --> G["Reviewer: hard-failure short-circuit (empty reply or more than 6 sentences: reject with feedback, no LLM call), then LLM review"]
+    F -.->|LLM call fails, retries remain| F
+    F -.->|LLM call fails after DIALOG_LLM_MAX_RETRIES| M2[Mark COMPLETED_LLM_ERROR, show wrap-up]
+    G -.->|LLM call fails, retries remain| G
+    G -.->|LLM call fails after DIALOG_LLM_MAX_RETRIES| M2
     G --> H{approved?}
     H -->|no, attempts remain| F
-    H -->|no, last attempt| M[End the dialog: mark completed, show wrap-up,<br/>learner turn kept with empty target_words_used]
+    H -->|no, last attempt| M[End the dialog: mark COMPLETED_REVIEW_ERROR,<br/>show wrap-up; learner turn kept with empty target_words_used]
     H -->|yes| I[Apply target_words_used<br/>to the learner turn]
-    I --> J{is_closing?}
-    J -->|yes| K[Record the closing system turn]
-    J -->|no| L{no words remaining?}
-    L -->|no| N[Record the system reply,<br/>show the turn, wait for the learner]
-    L -->|yes| O[Discard the reply text, keep its corrections,<br/>run the turn loop again with is_closing=True]
-    O --> P{Closing loop approved?}
-    P -->|yes| Q[Record the closing turn:<br/>correction and goodbye in one bubble]
-    P -->|no| R[Skip the closing message]
-    K --> S[Mark completed, show wrap-up]
-    Q --> S
-    R --> S
+    I --> N[Record and show the system reply]
+    N --> J{all words used or max learner turns reached?}
+    J -->|yes| S[Mark completed, show wrap-up]
+    J -->|no| W[Wait for the learner]
 
     style A fill:#f9f9f9
     style B fill:#f9f9f9
-    style C fill:#f9f9f9
-    style D fill:#f9f9f9
-    style E fill:#f9f9f9
     style F fill:#f9f9f9
     style G fill:#f9f9f9
     style H fill:#f9f9f9
     style I fill:#f9f9f9
     style J fill:#f9f9f9
-    style K fill:#f9f9f9
-    style L fill:#f9f9f9
     style M fill:#f9f9f9
+    style M2 fill:#f9f9f9
     style N fill:#f9f9f9
-    style O fill:#f9f9f9
-    style P fill:#f9f9f9
-    style Q fill:#f9f9f9
-    style R fill:#f9f9f9
     style S fill:#f9f9f9
+    style W fill:#f9f9f9
 ```
 
-The boxes from the creator to the approval decision are the generic `ReviewLoopWorkflow`; only the creator, the reviewer and the parse-step filtering are dialog-specific. When the loop ends without approval, the player marks the dialog completed and shows the wrap-up. The opening turn runs the same loop with an empty learner message and `is_opening=True`. The closing turn runs it with `is_closing=True`, which tells the creator to end without a question; the last learner turn is known to be the last, so it runs with `is_closing=True` directly, and when the words run out earlier the closing turn is a second loop run whose prompt carries the discarded reply's correction (see FR10).
+The boxes from the creator to the approval decision are the generic `ReviewLoopWorkflow`; only the creator, the reviewer and the parse-step filtering are dialog-specific. When the loop ends without approval, the player marks the dialog completed and shows the wrap-up. The opening turn runs the same loop with an empty learner message and `is_opening=True`. When an approved reply leaves no target words unused or the learner turn limit is reached, the dialog ends right after that reply and the wrap-up follows (see FR10).
 
 ### Components
 
@@ -199,21 +184,21 @@ The boxes from the creator to the approval decision are the generic `ReviewLoopW
 | `core/review_loop.py` | `ReviewLoopWorkflow[C]`: generic LangGraph loop creator → reviewer → improve on feedback, accepting a candidate only with `approved=true` and score ≥ the loop's approval threshold (default `APPROVAL_THRESHOLD`) and ending without an approved candidate when attempts are exhausted; `Creator[C]` and `Reviewer[C]` protocols; `ReviewVerdict`; `ReviewLoopResult[C]` | LangGraph, pydantic |
 | `dialogs/agents/dialog_turn_creator.py` | `DialogTurnCreatorAgent`, a `Creator[DialogTurnOutput]`: produces a candidate turn with structured output, improves it from feedback, and filters the parsed output (word normalisation and membership, correction rules) | `LLMClient`, `dialog_prompts`, pydantic |
 | `dialogs/agents/dialog_turn_reviewer.py` | `DialogTurnReviewerAgent`, a `Reviewer[DialogTurnOutput]`: hard-failure short-circuit (empty or overlong reply, no LLM call), then LLM review returning a `ReviewVerdict` | `LLMClient`, `dialog_prompts`, pydantic |
-| `dialogs/dialog_player.py` | `DialogPlayer`: owns a `DialogSession`, exposes `open()`, `submit_learner_message()`, `is_complete`, `summary()`; builds the turn context, maps an approved loop result to a `DialogTurn` and ends the dialog when the loop returns no approval | `ReviewLoopWorkflow`, `models/dialog.py` |
+| `dialogs/dialog_player.py` | `DialogPlayer`: owns a `DialogSession`, exposes `open()`, `submit_learner_message()`, `is_complete`, `summary()`; builds the turn context, maps an approved loop result to a `DialogTurn` and ends the dialog when the loop returns no approval or no target words remain | `ReviewLoopWorkflow`, `models/dialog.py` |
 | `dialogs/agents/dialog_topic_creator.py` | `DialogTopicCreatorAgent`, a `Creator[DialogTopicOutput]`: candidate fictional topic from the target words | `LLMClient`, `dialog_prompts`, pydantic |
 | `dialogs/agents/dialog_topic_reviewer.py` | `DialogTopicReviewerAgent`, a `Reviewer[DialogTopicOutput]`: checks French, level, fictional everyday situation, fit with each target word | `LLMClient`, `dialog_prompts`, pydantic |
 | `core/application.py` | Builds the agents and the two loops, passing the same approval threshold (default 70) to each loop and its reviewer agent; `start_dialog_session(vocabulary_words, practised_words)` selects the first unpractised target words, runs the topic loop, returns a `DialogPlayer` | `ReviewLoopWorkflow`, topic agents, `DialogPlayer`, `config` |
 | `ui/dialog_display.py` | `display_dialog(player)`: renders history, corrections, spinner, wrap-up, "new dialog" button | Streamlit, `DialogPlayer` |
 | `app.py` | Practice-mode selector; keeps the dialog player, practised words and completed dialogs in `st.session_state`; adds a completed dialog's `words_used` to `dialog_words_practised` | UI modules |
 | `core/mock_llm.py` | Returns valid JSON for creator and reviewer prompts; matches the dialog prompts on the shared marker constants | `dialogs/dialog_prompts` |
-| `config.py` | `dialog_practice_enabled`, `dialog_words_per_dialog`, `dialog_max_learner_turns`, `dialog_max_turn_attempts` | pydantic-settings |
+| `config.py` | `dialog_practice_enabled`, `dialog_words_per_dialog`, `dialog_max_learner_turns`, `dialog_max_review_attempts` | pydantic-settings |
 
 ### Data Flow
 
 1. **Input**: extracted vocabulary (ordered list). Target words are the forms produced by vocabulary extraction (lowercased inflected forms), used exactly as extracted; no lemmatisation is applied (the extractor's output is used as-is, so the vocabulary contract stays unchanged for every practice type), and two forms of the same word from one page are two independent targets. A word counts as practised once the learner used it in a dialog (recorded in `target_words_used` on the learner turn). `start_dialog_session(vocabulary_words, practised_words)` takes the first `dialog_words_per_dialog` words of `vocabulary_words` not in `practised_words` (the app passes `st.session_state.dialog_words_practised`), runs the topic workflow on them, and stores the approved fictional topic on the session ("" when the topic is not approved). No page text is involved.
 2. **Opening**: `DialogPlayer.open()` runs the turn loop with no learner message. The approved turn is appended as the first system turn. When the opening turn is not approved, the dialog ends with zero turns: the wrap-up is shown, but the session is not recorded and no word is marked as practised (none was used), so the next dialog reuses them.
-3. **Turn loop**: `submit_learner_message(text)` appends a learner turn and runs the turn loop with the full history (`is_closing=True` when this is the last allowed learner turn). On approval it applies the returned `target_words_used` to the learner turn and appends the system turn. When the loop ends without approval, the dialog is marked `COMPLETED` instead and the wrap-up is shown; the learner turn is kept, with no `target_words_used` and no corrections recorded for it. When the words run out on a non-closing turn, the reply's text is discarded, its corrections are kept, and the turn loop runs once more with `is_closing=True` (the closing prompt carries the kept correction); the closing turn is appended, or skipped when that loop is not approved or its LLM call fails, and the dialog is marked `COMPLETED` with the wrap-up.
-4. **End**: the dialog ends when the learner turn count reaches the max (the last turn already ran with `is_closing=True`), when the remaining set is empty (closing turn appended as in step 3), or when a turn is not approved within `DIALOG_MAX_TURN_ATTEMPTS`. The session status becomes `COMPLETED` and `summary()` returns a `DialogSummary`.
+3. **Turn loop**: `submit_learner_message(text)` appends a learner turn and runs the turn loop with the full history. On approval it applies the returned `target_words_used` to the learner turn and appends the system turn. When the loop ends without approval, the dialog is marked `COMPLETED_REVIEW_ERROR`; when its LLM calls still fail after `DIALOG_LLM_MAX_RETRIES` retries, it is marked `COMPLETED_LLM_ERROR`; in both cases the wrap-up is shown, the learner turn is kept, with no `target_words_used` and no corrections recorded for it. When the words run out, the approved reply is shown as-is and the dialog is marked `COMPLETED` with the wrap-up right after it.
+4. **End**: the dialog ends when the learner turn count reaches the max, when the remaining set is empty after an approved reply, when a turn is not approved within `DIALOG_MAX_REVIEW_ATTEMPTS`, or when an LLM call still fails after `DIALOG_LLM_MAX_RETRIES` retries. The session status becomes the matching terminal status (`COMPLETED`, `COMPLETED_REVIEW_ERROR` or `COMPLETED_LLM_ERROR`) and `summary()` returns a `DialogSummary`.
 5. **Output**: the `DialogSession` (all turns, corrections, words used) is appended to `st.session_state.completed_dialogs` for the Review phase, unless the dialog ended before its opening turn was approved, and its `words_used` are added to `st.session_state.dialog_words_practised`. A dialog abandoned through "new dialog" is discarded and credits no words.
 
 ### Prompt design
@@ -247,7 +232,6 @@ Règles pour les corrections (champ « corrections ») :
   (en français, 20 mots maximum, niveau {LEARNER_LEVEL}).
 - Ne liste pas les autres erreurs. Réutilise plutôt leur forme correcte naturellement dans ta réponse.
 - S'il n'y a pas d'erreur, « corrections » est une liste vide. N'invente jamais d'erreur.
-{carried_correction_block}
 
 Champ « target_words_used » : les mots cibles que l'apprenant a utilisés dans le dernier
 message, sous n'importe quelle forme fléchie, chacun rapporté exactement comme listé dans
@@ -261,7 +245,7 @@ Conversation jusqu'ici :
 {reviewer_feedback_block}
 ```
 
-`{topic_block}` vaut « Sujet de la conversation : » suivi du sujet approuvé, ou la ligne générique `GENERIC_TOPIC_LINE` quand aucun sujet n'a été approuvé. `ending_rule` vaut « Termine par une question. » pour les tours normaux, « Commence la conversation par une salutation et une question. » pour le tour d'ouverture, et « Termine la conversation chaleureusement. Ne pose pas de question. » pour le tour de clôture. `question_rules` vaut les deux règles « Utilise un des mots pas encore utilisés, ou pose une question qui invite l'apprenant à l'utiliser. » et « Si l'apprenant a écrit en anglais, répondu par un seul mot ou est hors sujet : réponds brièvement, ne corrige pas, et pose une question qui ramène un mot pas encore utilisé. » sur les tours normaux et d'ouverture ; il est vide sur un tour de clôture, où ces deux règles contrediraient « Ne pose pas de question ». Quand `{words_remaining}` est vide, la ligne affiche « aucun » (comme dans le wrap-up). `carried_correction_block` est vide, sauf sur un tour de clôture qui répond à un message de l'apprenant (les mots sont épuisés), où il vaut « Correction à montrer d'abord : {original} → {corrected} : {explanation}. Ne la remets pas dans « corrections » : ce champ doit être une liste vide. » : la correction portée est déjà montrée à l'apprenant, donc le créateur renvoie `corrections: []` sur ce tour (l'étape de filtrage du parseur écarte toutes les corrections dans ce cas, voir le tableau ci-dessous). `learner_message_block` vaut une ligne vide suivie de « Dernier message de l'apprenant : « {learner_message} » » quand il y a un message de l'apprenant, et est vide au tour d'ouverture. `reviewer_feedback_block` est vide à la première tentative. Aux tentatives suivantes, il vaut « Un relecteur a rejeté ta réponse précédente. Réponse précédente : {previous_reply}. Corrections précédentes : {previous_corrections}. Commentaire du relecteur : {feedback}. Analyse le commentaire, garde ce qui était juste, corrige ce qui était faux, et produis une réponse améliorée. » La ponctuation finale de `{explanation}`, `{previous_reply}`, `{previous_topic}` et `{feedback}` est retirée avant le point ajouté, pour ne jamais doubler la ponctuation.
+`{topic_block}` is « Sujet de la conversation : » followed by the approved topic, or the generic `GENERIC_TOPIC_LINE` when no topic was approved. `ending_rule` is « Termine par une question. » for normal turns, and « Commence la conversation par une salutation et une question. » for the opening turn. `question_rules` is the two rules « Utilise un des mots pas encore utilisés, ou pose une question qui invite l'apprenant à l'utiliser. » and « Si l'apprenant a écrit en anglais, répondu par un seul mot ou est hors sujet : réponds brièvement, ne corrige pas, et pose une question qui ramène un mot pas encore utilisé. » on every turn. When `{words_remaining}` is empty, the line shows « aucun » (as in the wrap-up). `learner_message_block` is a blank line followed by « Dernier message de l'apprenant : « `{learner_message}` » » when there is a learner message, and is empty on the opening turn. `reviewer_feedback_block` is empty on the first attempt. On later attempts, it is « Un relecteur a rejeté ta réponse précédente. Réponse précédente : `{previous_reply}`. Corrections précédentes : `{previous_corrections}`. Commentaire du relecteur : `{feedback}`. Analyse le commentaire, garde ce qui était juste, corrige ce qui était faux, et produis une réponse améliorée. » The trailing punctuation of `{explanation}`, `{previous_reply}`, `{previous_topic}` and `{feedback}` is stripped before the final period is added, so punctuation is never doubled.
 
 **Reviewer prompt** (built by `build_reviewer_prompt`):
 
@@ -286,7 +270,7 @@ Réponds avec approved (true seulement si score >= {approval_threshold} et la v�
 est passée), score (0-100) et feedback (en français, une ou deux phrases indiquant quoi corriger).
 ```
 
-`ending_check` vaut « se termine par une question » pour les tours normaux et d'ouverture, et « termine la conversation sans poser de question » pour le tour de clôture. `{learner_message}` vaut « (aucun) » au tour d'ouverture. Quand `{words_remaining}` est vide, la fin de la ligne affiche « aucun ». `{approval_threshold}` is the threshold configured on the loop (default 70); it appears in both reviewer prompts. The reviewer agents receive the same value and the loop enforces it, so the prompt and the enforcement cannot drift apart. The reviewer does not score `target_words_used`: it is bookkeeping the learner never sees, and a borderline word-tracking call must not be able to end the dialog. Word tracking is the creator's proposal, filtered deterministically in its parse step (see below).
+`ending_check` is « se termine par une question ». `{learner_message}` is « (aucun) » on the opening turn. When `{words_remaining}` is empty, the end of the line shows « aucun ». `{approval_threshold}` is the threshold configured on the loop (default 70); it appears in both reviewer prompts. The reviewer agents receive the same value and the loop enforces it, so the prompt and the enforcement cannot drift apart. The reviewer does not score `target_words_used`: it is bookkeeping the learner never sees, and a borderline word-tracking call must not be able to end the dialog. Word tracking is the creator's proposal, filtered deterministically in its parse step (see below).
 
 **Topic creator prompt** (built by `build_topic_creator_prompt`, `temperature=0.7`, `max_tokens=250`):
 
@@ -329,7 +313,7 @@ Réponds avec approved (true seulement si score >= {approval_threshold}), score 
 feedback (en français, une ou deux phrases indiquant quoi corriger).
 ```
 
-The reviewer output is the shared `ReviewVerdict`. The topic runs through the same `ReviewLoopWorkflow` as turns: reject → creator improves from feedback → review, up to `DIALOG_MAX_TURN_ATTEMPTS`. If the reviewer never approves or every call fails, the topic is "" and the turn creator prompt line for the topic reads « Sujet : choisis une situation simple de la vie quotidienne dans laquelle les mots cibles s'intègrent naturellement. »
+The reviewer output is the shared `ReviewVerdict`. The topic runs through the same `ReviewLoopWorkflow` as turns: reject → creator improves from feedback → review, up to `DIALOG_MAX_REVIEW_ATTEMPTS`. If the reviewer never approves or every call fails, the topic is "" and the turn creator prompt line for the topic reads « Sujet : choisis une situation simple de la vie quotidienne dans laquelle les mots cibles s'intègrent naturellement. »
 
 **Creator parse-step filtering** (run when the creator parses the model's answer; the context gives it the learner message, so no candidate mutation is needed):
 
@@ -339,8 +323,6 @@ The reviewer output is the shared `ReviewVerdict`. The topic runs through the sa
 | `correction.original` is not a case-insensitive substring of the learner message | Drop that correction |
 | More than one correction | Keep the first, drop the rest |
 | Opening turn has corrections | Drop all corrections |
-| Closing turn | Corrections are allowed only for the learner message it answers (the rules above apply) |
-| Closing turn carrying a correction (the discarded reply's correction is shown first) | Drop all corrections: the carried correction is already shown, so `corrections` must be empty |
 
 Whether the learner's inflected form counts as a use of a target is the creator's judgment; there is no prefix-matching rule, because irregular forms (prévenir → prévient, boire → bu) share no five-character prefix with their dictionary form.
 
@@ -365,10 +347,10 @@ Corrections :
 | Situation | Behaviour |
 |-----------|-----------|
 | Reviewer approves (`approved=true` and score ≥ the approval threshold, default 70) | Turn is shown |
-| Reviewer rejects, attempts < `dialog_max_turn_attempts` | The candidate and its score are kept in state. The creator runs again with the previous candidate and the reviewer feedback in the prompt and returns an improved candidate |
-| Reviewer rejects on the last attempt | The dialog ends: the session is marked `COMPLETED` and the wrap-up is shown. No candidate is displayed and no LLM call is made. The learner turn is kept in the session, but no system turn is appended, so its `target_words_used` and corrections are not recorded and its words appear under « Mots à revoir » in the wrap-up |
-| The closing loop (words ran out) is not approved or its LLM call fails | The closing message is skipped: the session is marked `COMPLETED` and the wrap-up is shown. The reply text was already discarded; its `target_words_used` stay applied to the learner turn |
-| LLM raises on a reply-loop call | The learner turn is removed from the session, an error line in French is shown ("Désolé, il y a eu un problème. Réessaie ton message.") and the learner can resend |
+| Reviewer rejects, attempts < `dialog_max_review_attempts` | The candidate and its score are kept in state. The creator runs again with the previous candidate and the reviewer feedback in the prompt and returns an improved candidate |
+| Reviewer rejects on the last attempt | The dialog ends: the session is marked `COMPLETED_REVIEW_ERROR` and the wrap-up is shown. No candidate is displayed and no LLM call is made. The learner turn is kept in the session, but no system turn is appended, so its `target_words_used` and corrections are not recorded and its words appear under « Mots à revoir » in the wrap-up |
+| LLM call fails, retries remain (< `DIALOG_LLM_MAX_RETRIES`) | The same LLM call is retried |
+| LLM call still fails after `DIALOG_LLM_MAX_RETRIES` retries | The dialog ends: the session is marked `COMPLETED_LLM_ERROR` and the wrap-up is shown. No candidate is displayed. The learner turn is kept in the session, but no system turn is appended, so its `target_words_used` and corrections are not recorded and its words appear under « Mots à revoir » in the wrap-up |
 
 The loop enforces the threshold itself: a verdict with `approved=true` but a score below the threshold is treated as a rejection, so a low-scored candidate is never shown even if the reviewer mislabels it.
 
@@ -412,18 +394,21 @@ class DialogPlayer:
 
     def open(self) -> DialogTurn | None:
         """Run the opening system turn. Returns None when the reviewer does not
-        approve within the attempt limit; the dialog is then COMPLETED.
-        Raises DialogTurnError on LLM failure."""
+        approve within the attempt limit (status COMPLETED_REVIEW_ERROR) or an
+        LLM call still fails after `DIALOG_LLM_MAX_RETRIES` retries (status
+        COMPLETED_LLM_ERROR)."""
 
     def submit_learner_message(self, text: str) -> DialogTurn | None:
         """Record the learner message, run the turn loop, return the system turn.
         Returns None when the reviewer does not approve within the attempt
-        limit; the dialog is then COMPLETED and the wrap-up is shown.
-        Raises ValueError if the dialog is complete or text is blank.
-        Raises DialogTurnError on LLM failure; the learner turn is not kept."""
+        limit (status COMPLETED_REVIEW_ERROR) or an LLM call still fails after
+        `DIALOG_LLM_MAX_RETRIES` retries (status COMPLETED_LLM_ERROR); the
+        wrap-up is then shown.
+        Raises ValueError if the dialog is complete or text is blank."""
 
     @property
-    def is_complete(self) -> bool: ...
+    def is_complete(self) -> bool:
+        """True when the session status is terminal (any status but IN_PROGRESS)"""
 
     def summary(self) -> DialogSummary:
         """Words used, words not used, corrections. Valid at any time."""
@@ -496,10 +481,6 @@ class ReviewLoopWorkflow[C]:
 class DialogTurnContext:
     session: DialogSession
     learner_message: str | None  # None means opening turn
-    is_closing: bool
-    carried_corrections: list[Correction] = field(
-        default_factory=list
-    )  # closing turn only: the discarded reply's corrections
 
 
 class DialogTurnCreatorAgent:  # implements Creator[DialogTurnOutput]
@@ -539,9 +520,7 @@ LEARNER_LEVEL = "A2-B1"
 def build_creator_prompt(
     session: DialogSession,
     learner_message: str | None,
-    is_closing: bool,
     reviewer_feedback: str | None = None,
-    carried_corrections: list[Correction] | None = None,
     previous_reply: str | None = None,
     previous_corrections: list[Correction] | None = None,
 ) -> str: ...
@@ -551,7 +530,6 @@ def build_reviewer_prompt(
     session: DialogSession,
     learner_message: str | None,
     candidate: DialogTurnOutput,
-    is_closing: bool,
     approval_threshold: int = 70,
 ) -> str: ...
 
@@ -593,6 +571,11 @@ class DialogRole(Enum):
 class DialogStatus(Enum):
     IN_PROGRESS = "in_progress"
     COMPLETED = "completed"
+    COMPLETED_LLM_ERROR = "completed_llm_error"
+    COMPLETED_REVIEW_ERROR = "completed_review_error"
+
+    @property
+    def is_terminal(self) -> bool: ...  # True for every status except IN_PROGRESS
 
 
 @dataclass
@@ -682,8 +665,9 @@ class ReviewLoopState(TypedDict):
 |----------|------|----------|---------|-------------|
 | `DIALOG_PRACTICE_ENABLED` | bool | No | true | Show the Dialog option in practice mode |
 | `DIALOG_WORDS_PER_DIALOG` | int | No | 4 | Target words per dialog (decision 4: 3 to 5) |
-| `DIALOG_MAX_LEARNER_TURNS` | int | No | 6 | Learner turns before the closing turn (decision 3: 5 to 8) |
-| `DIALOG_MAX_TURN_ATTEMPTS` | int | No | 2 | Creator attempts per turn before the dialog ends without an approved turn |
+| `DIALOG_MAX_LEARNER_TURNS` | int | No | 6 | Learner turns before the dialog ends (decision 3: 5 to 8) |
+| `DIALOG_MAX_REVIEW_ATTEMPTS` | int | No | 2 | Review attempts per turn before the dialog ends without an approved turn |
+| `DIALOG_LLM_MAX_RETRIES` | int | No | 2 | Retries per LLM call before the dialog ends with the wrap-up |
 
 The level is not configurable (decision 8). It is the constant `LEARNER_LEVEL = "A2-B1"` in `dialogs/dialog_prompts.py`.
 
@@ -699,7 +683,7 @@ Note on `EXERCISE_TYPES`: the intent suggested switching dialog practice like th
   - [ ] Add the four settings to `config.py` and document them in `INSTRUCTIONS.md` and `specs/tech-stack.md` (settings added; documentation lands with Step 8)
   - [x] Unit tests for `DialogSession` properties (`learner_turn_count`, `words_used`, `words_remaining`)
 - [ ] **Step 2: Prompts and creator agent**
-  - [x] Add `dialogs/dialog_prompts.py` with `LEARNER_LEVEL`, the turn builders, the topic builders and `build_wrap_up`; the four prompts are written in French, reducing the English content in the prompt (structured-output field names stay English); the creator prompt states that target words are returned exactly as listed, and the closing prompt carries the discarded reply's correction
+  - [x] Add `dialogs/dialog_prompts.py` with `LEARNER_LEVEL`, the turn builders, the topic builders and `build_wrap_up`; the four prompts are written in French, reducing the English content in the prompt (structured-output field names stay English); the creator prompt states that target words are returned exactly as listed
   - [x] Add `dialogs/agents/dialog_turn_creator.py` with `DialogTurnOutput` and the creator node (one `generate` call with `response_schema`, `temperature=0.7`, `max_tokens=300`), including the parse-step filtering (word normalisation and membership, correction rules)
   - [x] Unit tests: prompt contains level, target words, remaining words, history, ending rule per turn kind; creator parses valid JSON and raises `DialogTurnError` on invalid JSON; the word filter keeps listed forms, drops unlisted ones and normalises case and accents (targets `prévenir`/`boire` against "prévient" and "bu")
 - [ ] **Step 3: Generic review loop, reviewer agents**
@@ -708,9 +692,9 @@ Note on `EXERCISE_TYPES`: the intent suggested switching dialog practice like th
   - [x] Add `dialogs/agents/dialog_turn_reviewer.py` with the hard-failure short-circuit (empty or overlong reply, no LLM call) and the LLM review (`temperature=0.3`, `max_tokens=200`); it does not score `target_words_used`
   - [ ] Add `dialogs/agents/dialog_topic_creator.py` and `dialog_topic_reviewer.py`; unit tests with `MockLLMClient` for each agent, plus one end-to-end topic loop test that returns "" when the LLM raises or the reviewer never approves
 - [ ] **Step 4: Player and application wiring**
-  - [ ] Add `dialogs/dialog_player.py`: the last learner turn runs with `is_closing=True` directly; when the words run out earlier, the reply text is discarded, its corrections are carried into a closing loop run, and the closing turn is skipped when that loop fails
+  - [ ] Add `dialogs/dialog_player.py`: after an approved reply the dialog ends right after it when all target words were used or the learner turn limit is reached, going straight to the wrap-up (FR10)
   - [ ] Add `start_dialog_session(vocabulary_words, practised_words)` to `LanguageLearnerApplication`
-  - [ ] Unit tests: full dialog with `MockLLMClient`, end by turn count, end by all words used (closing turn shown, reply text discarded), end when the reviewer never approves, closing loop failure skips the closing message, blank message rejected, LLM failure leaves session unchanged
+  - [ ] Unit tests: full dialog with `MockLLMClient`, end by turn count, end by all words used (reply shown, wrap-up follows), end when the reviewer never approves, blank message rejected, LLM call retried then dialog ends with wrap-up when retries are exhausted
 - [ ] **Step 5: Mock LLM**
   - [x] Extend `MockLLMClient.generate` to recognise the topic creator prompt (marker "Tu prépares le sujet"), the topic reviewer prompt (marker "Tu examines le sujet"), the turn creator prompt (marker "Tu es un partenaire de conversation") and the turn reviewer prompt (marker "Tu examines un tour") and return valid JSON for each; each marker is a unique substring of its prompt (the turn creator marker needs the "Tu es un" prefix because the topic creator prompt also mentions "partenaire de conversation"); make the reviewer verdict overridable via the existing `responses` dict so tests can force a rejection
 - [ ] **Step 6: UI**
@@ -736,7 +720,7 @@ Note on `EXERCISE_TYPES`: the intent suggested switching dialog practice like th
 - [ ] AC4: With the real client, a correct learner message ("Il n'y a pas de pluie depuis deux mois.") produces no correction in at least 4 of 5 runs.
 - [ ] AC5: A learner message in English produces a French reply, no correction, and a question.
 - [ ] AC14: With the real client, the message "Oui, il fait beaucoup de chaleur. Le gouvernement prévient les gens pour boire de l'eau." during a dialog whose target words include *chaleur* and *prévenir* records `target_words_used` containing both words.
-- [ ] AC6: The dialog ends after `DIALOG_MAX_LEARNER_TURNS` learner turns, earlier when all target words were used, and when the reviewer does not approve a turn within `DIALOG_MAX_TURN_ATTEMPTS`.
+- [ ] AC6: The dialog ends after `DIALOG_MAX_LEARNER_TURNS` learner turns, earlier when all target words were used, when the reviewer does not approve a turn within `DIALOG_MAX_REVIEW_ATTEMPTS`, and when an LLM call still fails after `DIALOG_LLM_MAX_RETRIES` retries.
 - [ ] AC7: The wrap-up lists words used, words not used and all corrections, in French.
 - [ ] AC8: The Exercises path is unchanged: all existing tests pass.
 - [ ] AC9: `DIALOG_PRACTICE_ENABLED=false` hides the practice-mode selector and the app behaves as before.
@@ -749,18 +733,18 @@ Note on `EXERCISE_TYPES`: the intent suggested switching dialog practice like th
 
 ### Test Cases
 - [x] TC1 `DialogSession.words_remaining` shrinks as learner turns record `target_words_used`, and never contains a word twice.
-- [x] TC2 `build_creator_prompt` for the opening turn contains the greeting rule and no learner message; for the closing turn contains the closing rule.
+- [ ] TC2 `build_creator_prompt` for the opening turn contains the greeting rule and no learner message; for a normal turn contains the question rule.
 - [x] TC21 The four LLM prompt templates are stored in `dialogs/prompts/*.txt`; the builders load them with `importlib.resources` and replace `{placeholder}` markers (a line that is exactly `{name}` is a block placeholder, replaced by the value's lines or dropped when empty).
 - [x] TC3 Creator node raises `DialogTurnError` when the LLM returns non-JSON.
 - [x] TC4 Creator parse step drops a correction whose `original` is not in the learner message.
 - [x] TC5 Creator parse step keeps only the first of two corrections.
-- [x] TC6 Creator parse step drops all corrections on the opening turn, and keeps the answered message's correction on a closing turn.
+- [ ] TC6 Creator parse step drops all corrections on the opening turn.
 - [x] TC20 Creator parse step normalises proposed target words (Unicode NFC, lowercase) and keeps only words in the target set: with targets `prévenir`/`boire`, a proposal of `prévenir` is kept, `prévient` (the learner's form) is dropped, and `Boire` is normalised to `boire`.
 - [ ] TC7 `ReviewLoopWorkflow` returns the candidate on approval with `attempts=1` and `approved=True`; the player sets `review_score` from the verdict.
 - [ ] TC8 `ReviewLoopWorkflow`, on rejection, calls `create` again with the previous candidate and the feedback, and returns the second candidate when approved with `attempts=2`.
-- [ ] TC9 `ReviewLoopWorkflow`, after `max_attempts` rejections, returns `approved=False` with `candidate=None`; the player marks the dialog `COMPLETED` and shows the wrap-up.
+- [ ] TC9 `ReviewLoopWorkflow`, after `max_attempts` rejections, returns `approved=False` with `candidate=None`; the player marks the dialog `COMPLETED_REVIEW_ERROR` and shows the wrap-up.
 - [ ] TC10 Player refuses a blank message and a message after completion.
-- [ ] TC11 Player leaves the session unchanged when the turn loop raises.
+- [ ] TC11 Player retries a failing LLM call up to `DIALOG_LLM_MAX_RETRIES` times; when retries are exhausted the dialog ends (status `COMPLETED_LLM_ERROR`, wrap-up shown, no system turn appended, learner turn kept).
 - [ ] TC12 `start_dialog_session` takes exactly `dialog_words_per_dialog` words and fewer when fewer unpractised words remain.
 - [x] TC13 `build_wrap_up` lists every correction and both word lists.
 - [ ] TC15 `create_dialog_topic` returns "" on LLM error or when the topic is not approved, and `build_creator_prompt` falls back to the generic topic line when the topic is empty.
@@ -768,7 +752,7 @@ Note on `EXERCISE_TYPES`: the intent suggested switching dialog practice like th
 - [ ] TC17 Topic loop end to end with `MockLLMClient`: approved topic returned; "" returned when the LLM raises or the reviewer never approves.
 - [ ] TC18 Integration: the topic for 4 fixed target words has 2 to 4 sentences, none longer than 15 words, and the reviewer approves it.
 - [ ] TC14 Integration: AC3, AC4, AC5, AC14 against Mistral, marked `integration`.
-- [ ] TC19 Player ends the dialog (status `COMPLETED`, wrap-up shown, no system turn appended, learner turn kept with empty `target_words_used`) when the turn loop returns no approval.
+- [ ] TC19 Player ends the dialog (status `COMPLETED_REVIEW_ERROR`, wrap-up shown, no system turn appended, learner turn kept with empty `target_words_used`) when the turn loop returns no approval.
 
 ---
 
@@ -804,16 +788,16 @@ Note on `EXERCISE_TYPES`: the intent suggested switching dialog practice like th
 - [ ] `tests/test_dialog_player.py`: TC10, TC11, TC12, TC19, full mock dialog (AC1)
 
 ### Integration Tests
-- [ ] `tests/integration/test_dialog_practice_integration.py` using the `real_llm_client` fixture: one dialog of 3 learner turns with the messages from AC3, AC4 and AC5; assert correction presence/absence, French reply (no token from a small English stop-word list: "the", "is", "you", "and", "to"), reply ends with "?" on non-closing turns, and the AC3 message records `target_words_used` containing `chaleur` and `prévenir` (AC14).
+- [ ] `tests/integration/test_dialog_practice_integration.py` using the `real_llm_client` fixture: one dialog of 3 learner turns with the messages from AC3, AC4 and AC5; assert correction presence/absence, French reply (no token from a small English stop-word list: "the", "is", "you", "and", "to"), reply ends with "?", and the AC3 message records `target_words_used` containing `chaleur` and `prévenir` (AC14).
 
 ### Manual Testing
 - [ ] Extract vocabulary from a French news article and choose Dialog; check the topic is a fictional everyday situation in French at A2-B1 (short sentences, everyday words, no subjunctive or passé simple) in which the target words fit naturally, and that it does not retell the article. Then and complete one dialog with deliberate errors (gender, agreement, missing "de"); check each correction is right and in French.
 - [ ] Answer one turn in English and one with a single word; check the reply stays in French and asks a question with a remaining word.
-- [ ] Use all target words within 3 turns; check the dialog closes early with a closing turn (correction and goodbye in one bubble) and a wrap-up.
+- [ ] Use all target words within 3 turns; check the dialog ends right after the reply that used the last word (reply and correction shown) and the wrap-up follows.
 - [ ] Complete two dialogs from the same page; check the second uses the words the first dialog did not use.
 - [ ] End a dialog early because the reviewer never approves a turn; check the wrap-up lists the words not used and the next dialog starts with those words.
 - [ ] Set `DIALOG_PRACTICE_ENABLED=false`; check the selector is gone.
-- [ ] Kill network mid-dialog; check the French error line appears and the message can be resent.
+- [ ] Kill network mid-dialog; check the failing LLM call is retried and, when it keeps failing, the dialog ends and the wrap-up is shown.
 
 ### Test Data
 - Target words: `["canicule", "sécheresse", "prévenir", "chaleur"]`; dialog topic: two French sentences about a heat wave, written for the test (not taken from a page).
@@ -836,15 +820,14 @@ Note on `EXERCISE_TYPES`: the intent suggested switching dialog practice like th
 | Risk | Probability | Impact | Mitigation |
 |------|-------------|--------|------------|
 | Wrong or unnecessary correction shown to the learner | Medium | High | Reviewer check 1 scores 0 on any wrong correction, so such a candidate is not approved and never shown; deterministic substring check |
-| Dialog ends early when the reviewer rejects on every attempt of one turn | Medium | Medium | `DIALOG_MAX_TURN_ATTEMPTS` defaults to 2 and the reviewer scores 0 on doubtful corrections; the wrap-up still lists words used and corrections, unpractised words stay available for the next dialog, and the exhaustion is logged as a warning |
+| Dialog ends early when the reviewer rejects on every attempt of one turn | Medium | Medium | `DIALOG_MAX_REVIEW_ATTEMPTS` defaults to 2 and the reviewer scores 0 on doubtful corrections; the wrap-up still lists words used and corrections, unpractised words stay available for the next dialog, and the exhaustion is logged as a warning |
 | English leaks into system replies | Medium | Medium | French prompts (reduced English content in the prompt), creator rule, reviewer check 2, integration assertion |
 | Reply above A2-B1 | Medium | Medium | Explicit tense and sentence-length rules, reviewer check 3 |
 | Dialog topic above A2-B1 or too far from the target words | Medium | Medium | Explicit level and fit rules in the creator prompt; reviewer checks 3 and 4; AC13 and TC18 |
-| Mistral ignores or malforms the JSON schema | Low | High | Strict `json_schema` mode already proven in `AnswerEvaluator`; parse failure raises `DialogTurnError`, learner can resend |
+| Mistral ignores or malforms the JSON schema | Low | High | Strict `json_schema` mode already proven in `AnswerEvaluator`; a parse failure is retried like any LLM failure and ends the dialog after `DIALOG_LLM_MAX_RETRIES` |
 | Latency of 2 to 3 calls per turn with 0.8 calls/s rate limit | High | Medium | Spinner in chat; dialogs are short; `max_tokens` kept small; measured in AC11 |
 | Learner never uses target words, dialog drags | Medium | Low | Hard cap on learner turns; steering rule every turn |
 | Inflected target words not recognised as used | Medium | Low | The creator judges whether an inflected form counts and reports the target exactly as listed; the parse step normalises (NFC, lowercase) and keeps only listed words; AC14 checks the intent's example end to end |
-| The closing turn doubles the last turn's latency and can fail after the reply text was discarded | Medium | Low | Closing-loop failure skips the closing message and shows the wrap-up (FR10); latency measured in AC11 |
 | Streamlit rerun loses in-flight turn | Medium | Medium | Player stored in `st.session_state`; turn result appended before rerun; learner turn removed on failure |
 | Mock LLM marker strings drift from real prompts | Low | Medium | Markers are constants imported from `dialog_prompts.py` by both the builders and the mock |
 | Topic or dialog reproduces page content | Very low | Medium | Neither the topic agents nor the turn agents ever receive page text; only the word list |
@@ -896,16 +879,12 @@ Three options were considered.
 
 **Option A: show the best-scored candidate.** After the last attempt the loop picks the highest-scored candidate and shows it. Rejected: displaying a sub-standard response is worse than stopping — the learner would practise on a reply the reviewer rejected, and a wrong correction could reach the learner, which is exactly what the review exists to prevent.
 
-**Option B: end the dialog (chosen).** The session is marked `COMPLETED` and the wrap-up is shown; no candidate is displayed. Chosen: it is better to stop the dialog with a closing message than to display a sub-standard response. Nothing unapproved ever reaches the learner, the rule needs no new content type, and the learner keeps their progress (words used, corrections) and can start a new dialog with the remaining words.
+**Option B: end the dialog (chosen).** The session is marked `COMPLETED_REVIEW_ERROR` and the wrap-up is shown; no candidate is displayed. Chosen: it is better to stop the dialog with a closing message than to display a sub-standard response. Nothing unapproved ever reaches the learner, the rule needs no new content type, and the learner keeps their progress (words used, corrections) and can start a new dialog with the remaining words.
 
 **Option C: show a neutral fallback line.** A canned French line replaces the rejected turn and the dialog continues. Rejected: it adds a new content path to the chat without solving the rejection, and the dialog still ends on the next exhausted turn.
 
-### Sub-decision: how the dialog closes when the words run out
-The creator reports `target_words_used` in the same call as the reply, so the dialog only learns that the last words were used after the reply was written under the normal rule « Termine par une question. »
-
-**Option (a): an extra closing turn (chosen).** Keep the reply's corrections and `target_words_used`, discard its text, and run the loop once more with `is_closing=True`, so a single bubble shows the correction and the goodbye. The turn-count ending is known in advance, so the last learner turn runs with `is_closing=True` directly and needs no extra run; the bound of `DIALOG_MAX_LEARNER_TURNS` + 1 loop runs (28 calls with the defaults) still holds. Chosen: nothing unanswered is shown and the reviewer stays strict. Costs: the last turn takes two loops (about 2× latency behind one spinner), and the closing loop needs failure rules — when it is not approved or its LLM call fails, the closing message is skipped and the wrap-up is shown.
-
-**Option (b): tell the creator to close in the same call.** "If this message uses every remaining word, close instead of asking." No extra calls and no new failure path, but the reviewer's `ending_check` must accept either ending, so it can no longer reject a wrong ending as firmly. Rejected: the reviewer's strictness is what keeps sub-standard content from the learner, and the intent prefers stopping over showing something weak.
+### Sub-decision: how the dialog ends
+The dialog has no closing turn. It ends when all target words were used, when `DIALOG_MAX_LEARNER_TURNS` learner turns are reached, when a reply is not approved within `DIALOG_MAX_REVIEW_ATTEMPTS`, or when an LLM call still fails after `DIALOG_LLM_MAX_RETRIES` retries; after any of these endings the wrap-up is shown directly (FR10). The approved reply that used the last word is shown as-is, correction included, and the wrap-up is the closing message. This keeps a single end rule, no extra LLM loop and no discarded text; the turn loop runs at most `DIALOG_MAX_LEARNER_TURNS` + 1 times per dialog, and retries only multiply the calls of a failing turn.
 
 ### Sub-decision: who judges whether a target word was used
 `target_words_used` is bookkeeping the learner never sees, yet a reviewer check on it could lower the score, exhaust the attempts and end the whole dialog over an invisible field.
