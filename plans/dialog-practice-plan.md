@@ -46,7 +46,7 @@ persistence of completed dialogs, external prompt files.
 
 | File | Change |
 |------|--------|
-| `src/language_learner/config.py` | `dialog_practice_enabled`, `dialog_words_per_dialog`, `dialog_max_learner_turns`, `dialog_max_review_attempts` |
+| `src/language_learner/config.py` | `dialog_practice_enabled`, `dialog_words_per_dialog`, `dialog_max_learner_turns`, `dialog_max_review_attempts`, `dialog_llm_max_retries` |
 | `src/language_learner/exceptions.py` | `DialogTurnError(LLMError)` |
 | `src/language_learner/core/mock_llm.py` | recognise the four dialog prompt markers, return valid JSON; reviewer verdict overridable through `responses` |
 | `src/language_learner/core/application.py` | build turn and topic loops; `create_dialog_topic`, `start_dialog_session` |
@@ -68,7 +68,7 @@ green, then one commit with a single-line Conventional Commits message.
    hand-off, the configurable approval threshold and the end-without-approval outcome in isolation.
    Commit: `feat: add generic creator/reviewer loop with feedback and end on exhaustion`
 
-2. **Models, configuration, exception.** `models/dialog.py`, the four settings, `DialogTurnError`,
+2. **Models, configuration, exception.** `models/dialog.py`, the dialog settings, `DialogTurnError`,
    `tests/test_dialog_models.py`.
    Commit: `feat: add dialog session models and dialog practice settings`
 

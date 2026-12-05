@@ -14,7 +14,7 @@ from language_learner.dialogs.agents.dialog_turn_creator import (
 )
 from language_learner.dialogs.dialog_prompts import TURN_CREATOR_MARKER
 from language_learner.exceptions import DialogTurnError
-from language_learner.models.dialog import Correction, DialogSession
+from language_learner.models.dialog import DialogSession
 
 TARGET_WORDS = ["canicule", "sécheresse", "prévenir", "chaleur"]
 
@@ -56,14 +56,10 @@ def make_session(target_words: list[str] = TARGET_WORDS) -> DialogSession:
 def make_context(
     session: DialogSession,
     learner_message: str | None = "Oui, il fait chaud.",
-    is_closing: bool = False,
-    carried_corrections: list[Correction] | None = None,
 ) -> DialogTurnContext:
     return DialogTurnContext(
         session=session,
         learner_message=learner_message,
-        is_closing=is_closing,
-        carried_corrections=carried_corrections or [],
     )
 
 
@@ -227,46 +223,14 @@ def test_parse_step_keeps_only_the_first_of_two_corrections():
     assert output.corrections[0].explanation == "Première."
 
 
-# TC6: corrections on the opening and closing turns
+# TC6: corrections on the opening turn
 
 
 def test_parse_step_drops_all_corrections_on_the_opening_turn():
-    context = make_context(make_session(), learner_message=None, is_closing=False)
+    context = make_context(make_session(), learner_message=None)
 
     output = create_with(
         turn_json(corrections=[correction_json("bonjour", "bonjour")]),
-        context,
-    )
-
-    assert output.corrections == []
-
-
-def test_parse_step_keeps_the_answered_messages_correction_on_a_closing_turn():
-    context = make_context(
-        make_session(), learner_message="J'ai bu de l'eau.", is_closing=True
-    )
-
-    output = create_with(
-        turn_json(corrections=[correction_json("j'ai bu", "j'ai bu")]),
-        context,
-    )
-
-    assert len(output.corrections) == 1
-
-
-def test_parse_step_drops_all_corrections_on_a_closing_turn_carrying_a_correction():
-    carried = Correction(
-        original="j'ai bu", corrected="j'ai bu", explanation="Déjà montrée."
-    )
-    context = make_context(
-        make_session(),
-        learner_message="J'ai bu de l'eau.",
-        is_closing=True,
-        carried_corrections=[carried],
-    )
-
-    output = create_with(
-        turn_json(corrections=[correction_json("j'ai bu", "j'ai bu")]),
         context,
     )
 
@@ -336,28 +300,6 @@ def test_create_has_no_feedback_block_on_the_first_attempt():
     DialogTurnCreatorAgent(stub).create(make_context(make_session()), None, None)
 
     assert "Un relecteur" not in stub.calls[0]["prompt"]
-
-
-def test_create_passes_carried_corrections_to_the_closing_prompt():
-    carried = Correction(
-        original="j'ai mange", corrected="j'ai mangé", explanation="Accent aigu."
-    )
-    context = make_context(
-        make_session(),
-        learner_message="J'ai mange une pomme.",
-        is_closing=True,
-        carried_corrections=[carried],
-    )
-    stub = StubLLM(turn_json(reply="Au revoir !"))
-
-    DialogTurnCreatorAgent(stub).create(context, None, None)
-
-    prompt = stub.calls[0]["prompt"]
-    assert (
-        "Correction à montrer d'abord : j'ai mange → j'ai mangé : Accent aigu."
-        in prompt
-    )
-    assert "ce champ doit être une liste vide" in prompt
 
 
 def test_create_leaves_the_reply_text_unfiltered():

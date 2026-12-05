@@ -46,6 +46,7 @@ class AppSettings(BaseSettings):
     dialog_words_per_dialog: int = Field(4, env="DIALOG_WORDS_PER_DIALOG")
     dialog_max_learner_turns: int = Field(6, env="DIALOG_MAX_LEARNER_TURNS")
     dialog_max_review_attempts: int = Field(2, env="DIALOG_MAX_REVIEW_ATTEMPTS")
+    dialog_llm_max_retries: int = Field(2, env="DIALOG_LLM_MAX_RETRIES")
 
     model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8")
 

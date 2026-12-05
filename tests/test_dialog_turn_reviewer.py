@@ -56,12 +56,11 @@ def make_session() -> DialogSession:
 
 
 def make_context(
-    learner_message: str | None = "Oui, il fait chaud.", is_closing: bool = False
+    learner_message: str | None = "Oui, il fait chaud.",
 ) -> DialogTurnContext:
     return DialogTurnContext(
         session=make_session(),
         learner_message=learner_message,
-        is_closing=is_closing,
     )
 
 
@@ -147,16 +146,6 @@ def test_review_uses_the_configured_approval_threshold():
     prompt = stub.calls[0]["prompt"]
     assert "score >= 90" in prompt
     assert "score >= 70" not in prompt
-
-
-def test_review_passes_the_closing_turn_through_to_the_prompt():
-    stub = StubLLM(verdict_json())
-    reviewer = DialogTurnReviewerAgent(stub)
-
-    reviewer.review(make_context(is_closing=True), make_candidate())
-
-    prompt = stub.calls[0]["prompt"]
-    assert "termine la conversation sans poser de question" in prompt
 
 
 def test_review_does_not_score_target_words_used():

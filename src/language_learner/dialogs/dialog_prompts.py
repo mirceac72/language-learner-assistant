@@ -57,8 +57,7 @@ GENERIC_TOPIC_LINE = (
     "dans laquelle les mots cibles s'intègrent naturellement."
 )
 
-# Spliced into the turn creator template via {question_rules}; omitted on
-# closing turns, where they would contradict "Ne pose pas de question."
+# Spliced into the turn creator template via {question_rules} on every turn.
 QUESTION_RULES = [
     "- Utilise un des mots pas encore utilisés, ou pose une question qui invite "
     "l'apprenant à l'utiliser.",
@@ -106,21 +105,15 @@ def _render(template: str, values: dict[str, str | list[str]]) -> str:
 def build_creator_prompt(
     session: DialogSession,
     learner_message: str | None,
-    is_closing: bool,
     reviewer_feedback: str | None = None,
-    carried_corrections: list[Correction] | None = None,
     previous_reply: str | None = None,
     previous_corrections: list[Correction] | None = None,
 ) -> str:
     """Build the turn creator prompt.
 
-    ``learner_message`` is None for the opening turn. ``is_closing`` selects
-    the closing ending rule and drops the question rules.
-    ``carried_corrections`` holds the discarded reply's corrections on a
-    closing turn that answers a learner message (the words ran out); only
-    the first one is shown. ``reviewer_feedback`` with
-    ``previous_reply``/``previous_corrections`` is set on retry attempts,
-    when the reviewer rejected the previous candidate.
+    ``learner_message`` is None for the opening turn. ``reviewer_feedback``
+    with ``previous_reply``/``previous_corrections`` is set on retry
+    attempts, when the reviewer rejected the previous candidate.
     """
     if session.dialog_topic:
         topic_block = f"Sujet de la conversation :\n{session.dialog_topic}"
@@ -129,21 +122,8 @@ def build_creator_prompt(
 
     if learner_message is None:
         ending_rule = "Commence la conversation par une salutation et une question."
-    elif is_closing:
-        ending_rule = (
-            "Termine la conversation chaleureusement. Ne pose pas de question."
-        )
     else:
         ending_rule = "Termine par une question."
-
-    carried_block: list[str] = []
-    if is_closing and carried_corrections:
-        first = carried_corrections[0]
-        carried_block = [
-            f"Correction à montrer d'abord : {first.original} → {first.corrected} : "
-            f"{_strip_trailing_punctuation(first.explanation)}. "
-            "Ne la remets pas dans « corrections » : ce champ doit être une liste vide."
-        ]
 
     feedback_block: list[str] = []
     if reviewer_feedback is not None:
@@ -179,8 +159,7 @@ def build_creator_prompt(
             "target_words": ", ".join(session.target_words),
             "words_remaining": ", ".join(session.words_remaining) or "aucun",
             "ending_rule": ending_rule,
-            "question_rules": [] if is_closing else QUESTION_RULES,
-            "carried_correction_block": carried_block,
+            "question_rules": QUESTION_RULES,
             "history": history,
             "learner_message_block": learner_message_block,
             "reviewer_feedback_block": feedback_block,
@@ -192,7 +171,6 @@ def build_reviewer_prompt(
     session: DialogSession,
     learner_message: str | None,
     candidate: DialogTurnOutput,
-    is_closing: bool,
     approval_threshold: int = 70,
 ) -> str:
     """Build the turn reviewer prompt.
@@ -201,10 +179,7 @@ def build_reviewer_prompt(
     learner never sees, and a borderline word-tracking call must not be able
     to end the dialog.
     """
-    if is_closing:
-        ending_check = "termine la conversation sans poser de question"
-    else:
-        ending_check = "se termine par une question"
+    ending_check = "se termine par une question"
     learner_line = learner_message if learner_message is not None else "(aucun)"
     corrections_json = json.dumps(
         [_correction_dict(c) for c in candidate.corrections],

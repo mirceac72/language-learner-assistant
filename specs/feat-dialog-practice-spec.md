@@ -191,7 +191,7 @@ The boxes from the creator to the approval decision are the generic `ReviewLoopW
 | `ui/dialog_display.py` | `display_dialog(player)`: renders history, corrections, spinner, wrap-up, "new dialog" button | Streamlit, `DialogPlayer` |
 | `app.py` | Practice-mode selector; keeps the dialog player, practised words and completed dialogs in `st.session_state`; adds a completed dialog's `words_used` to `dialog_words_practised` | UI modules |
 | `core/mock_llm.py` | Returns valid JSON for creator and reviewer prompts; matches the dialog prompts on the shared marker constants | `dialogs/dialog_prompts` |
-| `config.py` | `dialog_practice_enabled`, `dialog_words_per_dialog`, `dialog_max_learner_turns`, `dialog_max_review_attempts` | pydantic-settings |
+| `config.py` | `dialog_practice_enabled`, `dialog_words_per_dialog`, `dialog_max_learner_turns`, `dialog_max_review_attempts`, `dialog_llm_max_retries` | pydantic-settings |
 
 ### Data Flow
 
@@ -680,7 +680,7 @@ Note on `EXERCISE_TYPES`: the intent suggested switching dialog practice like th
 ### Steps
 - [ ] **Step 1: Models and configuration**
   - [x] Add `models/dialog.py` with the dataclasses and enums above
-  - [ ] Add the four settings to `config.py` and document them in `INSTRUCTIONS.md` and `specs/tech-stack.md` (settings added; documentation lands with Step 8)
+  - [x] Add the dialog settings to `config.py` and document them in `INSTRUCTIONS.md` and `specs/tech-stack.md` (settings added; documentation lands with Step 8)
   - [x] Unit tests for `DialogSession` properties (`learner_turn_count`, `words_used`, `words_remaining`)
 - [ ] **Step 2: Prompts and creator agent**
   - [x] Add `dialogs/dialog_prompts.py` with `LEARNER_LEVEL`, the turn builders, the topic builders and `build_wrap_up`; the four prompts are written in French, reducing the English content in the prompt (structured-output field names stay English); the creator prompt states that target words are returned exactly as listed
@@ -690,7 +690,7 @@ Note on `EXERCISE_TYPES`: the intent suggested switching dialog practice like th
   - [x] Add `core/review_loop.py`: `ReviewVerdict`, `Creator` and `Reviewer` protocols, `ReviewLoopResult`, `ReviewLoopWorkflow` as a LangGraph StateGraph with a conditional edge back to the creator while rejected and `attempt < max_attempts`, ending without an approved candidate otherwise, with a configurable `approval_threshold` (default 70)
   - [x] Unit tests for the loop with stub creator and reviewer (no LLM): approve on first attempt; reject then approve, with `previous` and `feedback` passed to the second `create`; all attempts rejected then `approved=False` with `candidate=None`; `approved=true` with a score below the threshold treated as a rejection; a custom `approval_threshold` enforced; creator exception propagates
   - [x] Add `dialogs/agents/dialog_turn_reviewer.py` with the hard-failure short-circuit (empty or overlong reply, no LLM call) and the LLM review (`temperature=0.3`, `max_tokens=200`); it does not score `target_words_used`
-  - [ ] Add `dialogs/agents/dialog_topic_creator.py` and `dialog_topic_reviewer.py`; unit tests with `MockLLMClient` for each agent, plus one end-to-end topic loop test that returns "" when the LLM raises or the reviewer never approves
+  - [x] Add `dialogs/agents/dialog_topic_creator.py` and `dialog_topic_reviewer.py`; unit tests with `MockLLMClient` for each agent, plus one end-to-end topic loop test that returns "" when the LLM raises or the reviewer never approves
 - [ ] **Step 4: Player and application wiring**
   - [ ] Add `dialogs/dialog_player.py`: after an approved reply the dialog ends right after it when all target words were used or the learner turn limit is reached, going straight to the wrap-up (FR10)
   - [ ] Add `start_dialog_session(vocabulary_words, practised_words)` to `LanguageLearnerApplication`
@@ -733,12 +733,12 @@ Note on `EXERCISE_TYPES`: the intent suggested switching dialog practice like th
 
 ### Test Cases
 - [x] TC1 `DialogSession.words_remaining` shrinks as learner turns record `target_words_used`, and never contains a word twice.
-- [ ] TC2 `build_creator_prompt` for the opening turn contains the greeting rule and no learner message; for a normal turn contains the question rule.
+- [x] TC2 `build_creator_prompt` for the opening turn contains the greeting rule and no learner message; for a normal turn contains the question rule.
 - [x] TC21 The four LLM prompt templates are stored in `dialogs/prompts/*.txt`; the builders load them with `importlib.resources` and replace `{placeholder}` markers (a line that is exactly `{name}` is a block placeholder, replaced by the value's lines or dropped when empty).
 - [x] TC3 Creator node raises `DialogTurnError` when the LLM returns non-JSON.
 - [x] TC4 Creator parse step drops a correction whose `original` is not in the learner message.
 - [x] TC5 Creator parse step keeps only the first of two corrections.
-- [ ] TC6 Creator parse step drops all corrections on the opening turn.
+- [x] TC6 Creator parse step drops all corrections on the opening turn.
 - [x] TC20 Creator parse step normalises proposed target words (Unicode NFC, lowercase) and keeps only words in the target set: with targets `prévenir`/`boire`, a proposal of `prévenir` is kept, `prévient` (the learner's form) is dropped, and `Boire` is normalised to `boire`.
 - [ ] TC7 `ReviewLoopWorkflow` returns the candidate on approval with `attempts=1` and `approved=True`; the player sets `review_score` from the verdict.
 - [ ] TC8 `ReviewLoopWorkflow`, on rejection, calls `create` again with the previous candidate and the feedback, and returns the second candidate when approved with `attempts=2`.

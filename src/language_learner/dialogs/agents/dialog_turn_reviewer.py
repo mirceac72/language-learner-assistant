@@ -69,7 +69,6 @@ class DialogTurnReviewerAgent:
             context.session,
             context.learner_message,
             candidate,
-            context.is_closing,
             approval_threshold=self.approval_threshold,
         )
         response = self.llm.generate(

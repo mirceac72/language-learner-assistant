@@ -20,7 +20,6 @@ Règles pour les corrections (champ « corrections ») :
   (en français, 20 mots maximum, niveau {LEARNER_LEVEL}).
 - Ne liste pas les autres erreurs. Réutilise plutôt leur forme correcte naturellement dans ta réponse.
 - S'il n'y a pas d'erreur, « corrections » est une liste vide. N'invente jamais d'erreur.
-{carried_correction_block}
 
 Champ « target_words_used » : les mots cibles que l'apprenant a utilisés dans le dernier
 message, sous n'importe quelle forme fléchie, chacun rapporté exactement comme listé dans

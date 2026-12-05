@@ -10,7 +10,7 @@ candidate.
 import json
 import logging
 import unicodedata
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from typing import Any
 
 from pydantic import BaseModel, ConfigDict, ValidationError
@@ -49,10 +49,6 @@ class DialogTurnContext:
 
     session: DialogSession
     learner_message: str | None  # None means opening turn
-    is_closing: bool
-    carried_corrections: list[Correction] = field(
-        default_factory=list
-    )  # closing turn only: the discarded reply's corrections
 
 
 class DialogTurnCreatorAgent:
@@ -82,9 +78,7 @@ class DialogTurnCreatorAgent:
         prompt = build_creator_prompt(
             context.session,
             context.learner_message,
-            context.is_closing,
             reviewer_feedback=feedback,
-            carried_corrections=context.carried_corrections,
             previous_reply=previous.reply if previous is not None else None,
             previous_corrections=(
                 [_to_correction(c) for c in previous.corrections]
@@ -154,16 +148,13 @@ def _filter_candidate(
     - A correction whose ``original`` is not a case-insensitive substring of
       the learner message is dropped.
     - At most the first surviving correction is kept.
-    - The opening turn keeps no corrections. The closing turn does not
-      carry a correction (the carried correction is already shown).
+    - The opening turn keeps no corrections.
     """
     return DialogTurnOutput(
         reply=candidate.reply,
         corrections=_filter_corrections(
             candidate.corrections,
             context.learner_message,
-            context.is_closing,
-            context.carried_corrections,
         ),
         target_words_used=_filter_target_words(
             candidate.target_words_used, context.session.target_words
@@ -188,14 +179,9 @@ def _normalise(word: str) -> str:
 def _filter_corrections(
     corrections: list[CorrectionOutput],
     learner_message: str | None,
-    is_closing: bool,
-    carried_corrections: list[Correction],
 ) -> list[CorrectionOutput]:
     if learner_message is None:
         # Opening turn: there is no learner message to correct.
-        return []
-    if is_closing and carried_corrections:
-        # The carried correction is already shown to the learner.
         return []
     kept: list[CorrectionOutput] = []
     for correction in corrections:

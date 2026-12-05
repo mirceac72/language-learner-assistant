@@ -60,9 +60,7 @@ def correction_stub(original: str, corrected: str, explanation: str) -> SimpleNa
 
 
 def test_creator_prompt_opening_turn_has_greeting_rule_and_no_learner_message():
-    prompt = build_creator_prompt(
-        make_session(), learner_message=None, is_closing=False
-    )
+    prompt = build_creator_prompt(make_session(), learner_message=None)
 
     assert "Commence la conversation par une salutation et une question." in prompt
     assert "Dernier message de l'apprenant :" not in prompt
@@ -72,9 +70,7 @@ def test_creator_prompt_opening_turn_has_greeting_rule_and_no_learner_message():
 
 
 def test_creator_prompt_normal_turn_ends_with_a_question():
-    prompt = build_creator_prompt(
-        make_session(), learner_message="Oui, il fait chaud.", is_closing=False
-    )
+    prompt = build_creator_prompt(make_session(), learner_message="Oui, il fait chaud.")
 
     assert "Termine par une question." in prompt
     assert "Commence la conversation par une salutation" not in prompt
@@ -87,18 +83,6 @@ def test_creator_prompt_normal_turn_ends_with_a_question():
     assert "pose une question qui ramène un mot pas encore utilisé." in prompt
 
 
-def test_creator_prompt_closing_turn_has_closing_rule():
-    prompt = build_creator_prompt(
-        make_session(), learner_message="Oui, il fait chaud.", is_closing=True
-    )
-
-    assert "Termine la conversation chaleureusement. Ne pose pas de question." in prompt
-    assert "Termine par une question." not in prompt
-    # The two rules that ask for a question would contradict the closing rule.
-    assert "Utilise un des mots pas encore utilisés, ou pose une question" not in prompt
-    assert "pose une question qui ramène un mot pas encore utilisé" not in prompt
-
-
 def test_creator_prompt_shows_aucun_when_every_word_is_used():
     session = make_session()
     session.turns.append(
@@ -109,7 +93,7 @@ def test_creator_prompt_shows_aucun_when_every_word_is_used():
         )
     )
 
-    prompt = build_creator_prompt(session, learner_message="Merci !", is_closing=True)
+    prompt = build_creator_prompt(session, learner_message="Merci !")
 
     assert "Mots cibles pas encore utilisés : aucun" in prompt
 
@@ -124,9 +108,7 @@ def test_reviewer_prompt_shows_aucun_when_every_word_is_used():
         )
     )
 
-    prompt = build_reviewer_prompt(
-        session, "Merci !", turn_candidate(), is_closing=True
-    )
+    prompt = build_reviewer_prompt(session, "Merci !", turn_candidate())
 
     assert "Pas encore utilisés avant ce tour : aucun" in prompt
 
@@ -142,9 +124,7 @@ def test_creator_prompt_shows_history_and_remaining_words():
         )
     )
 
-    prompt = build_creator_prompt(
-        session, learner_message="Et chez toi ?", is_closing=False
-    )
+    prompt = build_creator_prompt(session, learner_message="Et chez toi ?")
 
     assert "Système : Bonjour !" in prompt
     assert "Apprenant : Il fait une canicule." in prompt
@@ -152,17 +132,13 @@ def test_creator_prompt_shows_history_and_remaining_words():
 
 
 def test_creator_prompt_empty_history_is_marked():
-    prompt = build_creator_prompt(
-        make_session(), learner_message=None, is_closing=False
-    )
+    prompt = build_creator_prompt(make_session(), learner_message=None)
 
     assert "(aucun échange)" in prompt
 
 
 def test_creator_prompt_falls_back_to_generic_topic_line_when_topic_is_empty():
-    prompt = build_creator_prompt(
-        make_session(dialog_topic=""), learner_message=None, is_closing=False
-    )
+    prompt = build_creator_prompt(make_session(dialog_topic=""), learner_message=None)
 
     assert GENERIC_TOPIC_LINE in prompt
     assert "Sujet de la conversation :" not in prompt
@@ -172,42 +148,9 @@ def test_creator_prompt_shows_the_dialog_topic():
     prompt = build_creator_prompt(
         make_session(dialog_topic="Tu es à la plage avec des amis."),
         learner_message=None,
-        is_closing=False,
     )
 
     assert "Sujet de la conversation :\nTu es à la plage avec des amis." in prompt
-
-
-def test_creator_prompt_carries_correction_only_on_closing_turn():
-    correction = Correction(
-        original="j'ai mange",
-        corrected="j'ai mangé",
-        explanation="Accent aigu sur le participe passé.",
-    )
-
-    closing = build_creator_prompt(
-        make_session(),
-        learner_message="J'ai mange une pomme.",
-        is_closing=True,
-        carried_corrections=[correction],
-    )
-    assert (
-        "Correction à montrer d'abord : j'ai mange → j'ai mangé : "
-        "Accent aigu sur le participe passé." in closing
-    )
-    assert (
-        "Ne la remets pas dans « corrections » : ce champ doit être une liste vide."
-        in closing
-    )
-    assert "passé.." not in closing
-
-    normal = build_creator_prompt(
-        make_session(),
-        learner_message="J'ai mange une pomme.",
-        is_closing=False,
-        carried_corrections=[correction],
-    )
-    assert "Correction à montrer d'abord" not in normal
 
 
 def test_creator_prompt_feedback_block_on_retry():
@@ -218,7 +161,6 @@ def test_creator_prompt_feedback_block_on_retry():
     prompt = build_creator_prompt(
         make_session(),
         learner_message="J'ai mange une pomme.",
-        is_closing=False,
         reviewer_feedback="La réponse est trop longue.",
         previous_reply="Voici une longue réponse.",
         previous_corrections=[correction],
@@ -235,7 +177,6 @@ def test_creator_prompt_feedback_block_strips_trailing_punctuation():
     prompt = build_creator_prompt(
         make_session(),
         learner_message="J'ai mange une pomme.",
-        is_closing=False,
         reviewer_feedback="La réponse est trop longue.",
         previous_reply="Et chez toi ?",
     )
@@ -247,9 +188,7 @@ def test_creator_prompt_feedback_block_strips_trailing_punctuation():
 
 
 def test_creator_prompt_has_no_feedback_block_on_first_attempt():
-    prompt = build_creator_prompt(
-        make_session(), learner_message="Bonjour", is_closing=False
-    )
+    prompt = build_creator_prompt(make_session(), learner_message="Bonjour")
 
     assert "Un relecteur" not in prompt
 
@@ -262,9 +201,7 @@ def test_reviewer_prompt_contains_candidate_learner_message_and_threshold():
         corrections=[correction_stub("j'ai mange", "j'ai mangé", "Accent aigu.")]
     )
 
-    prompt = build_reviewer_prompt(
-        make_session(), "J'ai mange une pomme.", candidate, is_closing=False
-    )
+    prompt = build_reviewer_prompt(make_session(), "J'ai mange une pomme.", candidate)
 
     assert TURN_REVIEWER_MARKER in prompt
     assert "Dernier message de l'apprenant : « J'ai mange une pomme. »" in prompt
@@ -276,21 +213,11 @@ def test_reviewer_prompt_contains_candidate_learner_message_and_threshold():
         assert word in prompt
 
 
-def test_reviewer_prompt_closing_turn_checks_that_no_question_is_asked():
-    prompt = build_reviewer_prompt(
-        make_session(), "Merci !", turn_candidate(), is_closing=True
-    )
-
-    assert "termine la conversation sans poser de question" in prompt
-    assert "se termine par une question" not in prompt
-
-
 def test_reviewer_prompt_uses_the_configured_approval_threshold():
     prompt = build_reviewer_prompt(
         make_session(),
         "Merci !",
         turn_candidate(),
-        is_closing=False,
         approval_threshold=90,
     )
 
@@ -299,9 +226,7 @@ def test_reviewer_prompt_uses_the_configured_approval_threshold():
 
 
 def test_reviewer_prompt_opening_turn_has_no_learner_message():
-    prompt = build_reviewer_prompt(
-        make_session(), None, turn_candidate(), is_closing=False
-    )
+    prompt = build_reviewer_prompt(make_session(), None, turn_candidate())
 
     assert "Dernier message de l'apprenant : « (aucun) »" in prompt
 
@@ -419,10 +344,8 @@ def test_wrap_up_handles_empty_lists():
 def test_markers_appear_in_exactly_their_own_prompt():
     session = make_session()
     prompts = {
-        TURN_CREATOR_MARKER: build_creator_prompt(session, "Salut", is_closing=False),
-        TURN_REVIEWER_MARKER: build_reviewer_prompt(
-            session, "Salut", turn_candidate(), is_closing=False
-        ),
+        TURN_CREATOR_MARKER: build_creator_prompt(session, "Salut"),
+        TURN_REVIEWER_MARKER: build_reviewer_prompt(session, "Salut", turn_candidate()),
         TOPIC_CREATOR_MARKER: build_topic_creator_prompt(TARGET_WORDS),
         TOPIC_REVIEWER_MARKER: build_topic_reviewer_prompt(
             TARGET_WORDS, SimpleNamespace(topic="Un sujet.")
@@ -442,10 +365,8 @@ def test_markers_appear_in_exactly_their_own_prompt():
 def test_mock_returns_valid_json_for_each_dialog_prompt():
     session = make_session()
     prompts = {
-        "turn_creator": build_creator_prompt(session, "Salut", is_closing=False),
-        "turn_reviewer": build_reviewer_prompt(
-            session, "Salut", turn_candidate(), is_closing=False
-        ),
+        "turn_creator": build_creator_prompt(session, "Salut"),
+        "turn_reviewer": build_reviewer_prompt(session, "Salut", turn_candidate()),
         "topic_creator": build_topic_creator_prompt(TARGET_WORDS),
         "topic_reviewer": build_topic_reviewer_prompt(
             TARGET_WORDS, SimpleNamespace(topic="Un sujet.")
@@ -470,9 +391,7 @@ def test_mock_returns_valid_json_for_each_dialog_prompt():
 def test_mock_reviewer_verdict_is_overridable_via_responses():
     rejection = '{"approved": false, "score": 10, "feedback": "Non."}'
     mock = MockLLMClient(responses={TURN_REVIEWER_MARKER: rejection})
-    prompt = build_reviewer_prompt(
-        make_session(), "Salut", turn_candidate(), is_closing=False
-    )
+    prompt = build_reviewer_prompt(make_session(), "Salut", turn_candidate())
 
     assert mock.generate(prompt) == rejection
     verdict = ReviewVerdict.model_validate(json.loads(rejection))

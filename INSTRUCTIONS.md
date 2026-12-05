@@ -34,10 +34,10 @@ uv run -m pytest tests/ -v -m "not integration"
 **Integration tests (require Mistral API key with billing enabled):**
 ```bash
 # Run only integration tests
-uv run -m pytest tests/integration/ -v -m integration
+set -a && source .env && set +a && uv run -m pytest tests/integration/ -v -m integration
 
 # Run all tests (unit + integration)
-uv run -m pytest tests/ -v
+set -a && source .env && set +a && uv run -m pytest tests/ -v
 ```
 
 **Note:** Integration tests require:
