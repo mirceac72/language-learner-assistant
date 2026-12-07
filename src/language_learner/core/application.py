@@ -1,6 +1,8 @@
 # Main Application Module
 
 from language_learner.core.llm_interface import LLMClient
+from language_learner.dialogs.dialog_player import DialogPlayer
+from language_learner.dialogs.dialog_session_factory import DialogSessionFactory
 from language_learner.evaluation.evaluator import AnswerEvaluator
 from language_learner.exercises.generator import ExerciseGenerator
 from language_learner.exercises.player import ExercisePlayer
@@ -19,7 +21,9 @@ class LanguageLearnerApplication:
         self.llm_client = llm_client
         self.exercise_generator = ExerciseGenerator(llm_client)
         self.answer_evaluator = AnswerEvaluator(llm_client)
+        self.dialog_session_factory = DialogSessionFactory(llm_client)
         self.current_player = None
+        self.current_dialog_player: DialogPlayer | None = None
 
     def create_exercises(self, vocabulary_words: list[str]) -> list[Exercise]:
         """Create exercises from vocabulary words.
@@ -66,3 +70,21 @@ class LanguageLearnerApplication:
             Current exercise player or None if no session started
         """
         return self.current_player
+
+    def start_dialog_session(
+        self, vocabulary_words: list[str], practised_words: set[str]
+    ) -> DialogPlayer:
+        """Start a new dialog practice session via the dialog session factory.
+
+        Args:
+            vocabulary_words: Ordered list of extracted vocabulary words
+            practised_words: Words already used in a previous dialog
+
+        Returns:
+            Dialog player for the new session
+        """
+        player = self.dialog_session_factory.start_dialog_session(
+            vocabulary_words, practised_words
+        )
+        self.current_dialog_player = player
+        return player

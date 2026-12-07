@@ -9,8 +9,10 @@
 
 ## Scope
 
-Everything in the spec's eight implementation steps, reordered so that each step ends with
-passing tests and a commit. Out of scope: Step 5 of the vocabulary extraction spec (text
+Everything in the spec's nine implementation steps, reordered so that each step ends with
+passing tests and a commit. Integration testing runs before the UI step, so prompt and
+review problems surface against the real client while the player is still fresh; manual
+testing runs after the UI, when there is something to click through. Out of scope: Step 5 of the vocabulary extraction spec (text
 and data mining opt-out), migrating `ExerciseWorkflow` to the generic review loop, disk
 persistence of completed dialogs, external prompt files.
 
@@ -46,10 +48,11 @@ persistence of completed dialogs, external prompt files.
 
 | File | Change |
 |------|--------|
-| `src/language_learner/config.py` | `dialog_practice_enabled`, `dialog_words_per_dialog`, `dialog_max_learner_turns`, `dialog_max_review_attempts`, `dialog_llm_max_retries` |
+| `src/language_learner/config.py` | `dialog_practice_enabled`, `dialog_words_per_dialog`, `dialog_max_learner_turns`, `dialog_max_review_attempts` |
 | `src/language_learner/exceptions.py` | `DialogTurnError(LLMError)` |
 | `src/language_learner/core/mock_llm.py` | recognise the four dialog prompt markers, return valid JSON; reviewer verdict overridable through `responses` |
-| `src/language_learner/core/application.py` | build turn and topic loops; `create_dialog_topic`, `start_dialog_session` |
+| `src/language_learner/dialogs/dialog_session_factory.py` | `DialogSessionFactory`: builds the turn and topic loops; `create_dialog_topic`, `start_dialog_session` |
+| `src/language_learner/core/application.py` | holds a `DialogSessionFactory`; `start_dialog_session` delegates to it |
 | `app.py` | practice-mode radio when enabled; `dialog_player`, `completed_dialogs`, `dialog_words_practised` in session state |
 | `INSTRUCTIONS.md`, `README.md` | new settings, how to use dialog practice |
 | `specs/tech-stack.md` | config table rows, `dialogs` module in the module list |
@@ -101,22 +104,27 @@ green, then one commit with a single-line Conventional Commits message.
    vocabulary_words, practised_words)` selects the unpractised target words.
    Commit: `feat: add dialog player and wire dialog sessions into the application`
 
-7. **UI.** `ui/dialog_display.py`, `app.py` wiring, `tests/test_dialog_display.py`. Manual
+7. **Integration testing.** `tests/integration/test_dialog_practice_integration.py` with
+   the real Mistral client: one dialog of 3 learner turns with the AC3/AC4/AC5 messages
+   (TC14) and the topic checks (TC18). Fix prompts as needed; prompt changes here are
+   expected.
+   Commit: `test: add dialog practice integration tests and prompt adjustments`
+
+8. **UI.** `ui/dialog_display.py`, `app.py` wiring, `tests/test_dialog_display.py`. Manual
    run of the app with the mock client (no API key) to check rerun behaviour of
    `st.chat_input`.
    Commit: `feat: add dialog practice chat UI and practice-mode selector`
 
-8. **Integration and manual validation.** `tests/integration/test_dialog_practice_integration.py`,
-   then the manual test list from the spec with the real client. Fix prompts as needed;
-   prompt changes here are expected.
-   Commit: `test: add dialog practice integration tests and prompt adjustments`
+9. **Manual validation.** The manual test list from the spec: mock client for the UI
+   checks, real client for correction quality. Results are recorded in the spec during
+   the next step; no separate commit.
 
-9. **Documentation and spec closure.** Doc updates listed above; tick the spec's steps and
-   acceptance criteria that are met, leave unmet ones unticked with a note.
-   Commit: `docs: document dialog practice and close the spec implementation plan`
+10. **Documentation and spec closure.** Doc updates listed above; tick the spec's steps and
+    acceptance criteria that are met, leave unmet ones unticked with a note.
+    Commit: `docs: document dialog practice and close the spec implementation plan`
 
 Steps 1, 2 and 3 are independent of each other and can be done in any order. Steps 4 and 5
-both need 1 to 3. Step 6 needs 4 and 5. Everything else is sequential.
+both need 1 to 3. Step 6 needs 4 and 5. Steps 7 to 10 are sequential after step 6.
 
 ## Risks
 
@@ -124,11 +132,11 @@ both need 1 to 3. Step 6 needs 4 and 5. Everything else is sequential.
 |------|----------------|----------|
 | Mistral strict `json_schema` rejects a nested object list (`corrections: list[CorrectionOutput]`), which produces `$defs` and `$ref` in the pydantic schema | Step 4 | Try one real call as soon as the creator exists. If rejected, inline the nested schema by hand or switch that call to `json_object` mode and validate with pydantic afterwards. Keep the `LLMClient` interface unchanged either way |
 | `TypedDict` with `Generic` for the loop state, or dataclass instances inside LangGraph state | Step 1 | Python 3.12 supports generic TypedDict. If LangGraph copies state in a way that breaks dataclasses, keep the state as plain dicts and convert at the loop boundary |
-| `st.chat_input` triggers a rerun before the turn is stored, losing the in-flight message | Step 7 | Append the learner turn and run the loop inside the same script run, before any rerun; store the player in `st.session_state`; remove the learner turn on failure as the spec requires |
-| Mock responses drift from real prompt wording | Steps 3 to 8 | Marker constants shared between prompt builders and the mock; TC16 checks the builders contain them |
-| Wrong corrections from `mistral-small` | Step 8 | Reviewer scores 0 on a wrong correction; if AC3 or AC4 fail repeatedly, tighten the correction rules in the creator prompt before considering a larger model |
-| Dialog ends early when the reviewer rejects on every attempt of one turn | Step 8 | Wrap-up still shows progress; unpractised words stay available for the next dialog; exhaustion logged as a warning |
-| Turn latency above 10 s with the 0.8 calls/s rate limit | Step 8 | Measure; lower `max_tokens`; if still slow, note in the spec's AC11 as not met rather than silently relaxing it |
+| `st.chat_input` triggers a rerun before the turn is stored, losing the in-flight message | Step 8 | Append the learner turn and run the loop inside the same script run, before any rerun; store the player in `st.session_state`; remove the learner turn on failure as the spec requires |
+| Mock responses drift from real prompt wording | Steps 3 to 7 | Marker constants shared between prompt builders and the mock; TC16 checks the builders contain them |
+| Wrong corrections from `mistral-small` | Step 7 | Reviewer scores 0 on a wrong correction; if AC3 or AC4 fail repeatedly, tighten the correction rules in the creator prompt before considering a larger model |
+| Dialog ends early when the reviewer rejects on every attempt of one turn | Step 7 | Wrap-up still shows progress; unpractised words stay available for the next dialog; exhaustion logged as a warning |
+| Turn latency above 10 s with the 0.8 calls/s rate limit | Step 7 | Measure; lower `max_tokens`; if still slow, note in the spec's AC11 as not met rather than silently relaxing it |
 | Ruff `UP` rules on `Protocol[C]` and `Generic[C]` syntax | Step 1 | Run ruff at the end of step 1; use the 3.12 syntax ruff prefers |
 
 ## Proof

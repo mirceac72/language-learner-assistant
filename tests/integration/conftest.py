@@ -36,4 +36,5 @@ def real_llm_client(mistral_api_key):
         api_key=mistral_api_key,
         model=settings.mistral_model,
         rate_limit=settings.llm_rate_limit,
+        max_retries=settings.llm_max_retries,
     )

@@ -45,6 +45,7 @@ def main():
             llm_client = MistralLLMClient(
                 model=settings.mistral_model,
                 rate_limit=settings.llm_rate_limit,
+                max_retries=settings.llm_max_retries,
             )
             st.session_state.app = LanguageLearnerApplication(llm_client)
             st.session_state.llm_configured = True
